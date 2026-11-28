@@ -7,7 +7,7 @@ import { getRepository } from '@server/datasource';
 import { LinkedAccount } from '@server/entity/LinkedAccount';
 import { User } from '@server/entity/User';
 import { startJobs } from '@server/job/schedule';
-import { Permission } from '@server/lib/permissions';
+import { Permission, hasPermission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
@@ -1261,6 +1261,31 @@ authRoutes.post(
           ? ApiErrorCode.OidcMissingEmail
           : ApiErrorCode.Unauthorized,
       });
+    }
+
+    // Sync the admin role from the provider's group claim
+    if (provider.adminGroup) {
+      const rawGroups = fullUserInfo[provider.groupsClaim || 'groups'];
+      if (Array.isArray(rawGroups)) {
+        const isAdminGroupMember = rawGroups.includes(provider.adminGroup);
+        const isAdmin = hasPermission(Permission.ADMIN, user.permissions);
+        // Never demote user 1 (owner holding the Plex token)
+        if (isAdminGroupMember && !isAdmin) {
+          user.permissions = user.permissions | Permission.ADMIN;
+          await userRepository.save(user);
+          logger.info('Granted admin from OIDC group', {
+            label: 'Auth',
+            userId: user.id,
+          });
+        } else if (!isAdminGroupMember && isAdmin && user.id !== 1) {
+          user.permissions = user.permissions & ~Permission.ADMIN;
+          await userRepository.save(user);
+          logger.info('Revoked admin: not in OIDC admin group', {
+            label: 'Auth',
+            userId: user.id,
+          });
+        }
+      }
     }
 
     // Set logged in session and return

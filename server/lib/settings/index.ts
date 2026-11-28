@@ -71,6 +71,10 @@ export type OidcProvider = {
   requiredClaims?: string;
   scopes?: string;
   newUserLogin?: boolean;
+  /** Claim holding the user's group names (default: "groups"). */
+  groupsClaim?: string;
+  /** If set, members of this group get ADMIN; non-members lose it (user 1 is never demoted). */
+  adminGroup?: string;
 };
 
 export type PublicOidcProvider = Pick<OidcProvider, 'slug' | 'name' | 'logo'>;
